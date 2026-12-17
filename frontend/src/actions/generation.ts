@@ -6,9 +6,7 @@ import { db } from "@/server/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { env } from "@/env";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getPresignedUrl } from "@/server/storage";
 
 export interface GenerateRequest {
   prompt?: string;
@@ -33,7 +31,7 @@ export async function generateSong(generateRequest: GenerateRequest) {
   revalidatePath("/dashboard/create");
 }
 
-export async function queueSong(
+async function queueSong(
   generateRequest: GenerateRequest,
   guidanceScale: number,
   userId: string,
@@ -69,11 +67,9 @@ export async function queueSong(
 }
 
 export async function getPlayUrl(songId: string) {
-  //  const session = await auth.api.getSession({
-  //    headers: await headers(),
-  //  });
-
-  //  if (!session) redirect("/auth/sign-in");
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
 
   const song = await db.song.findUnique({
     where: {
@@ -84,10 +80,14 @@ export async function getPlayUrl(songId: string) {
     },
     select: {
       s3Key: true,
+      userId: true,
+      published: true,
     },
   });
 
-  if (!song) redirect("/");
+  if (!song || (!song.published && song.userId !== session?.user.id)) {
+    redirect("/");
+  }
 
   await db.song.update({
     where: { id: songId },
@@ -99,23 +99,4 @@ export async function getPlayUrl(songId: string) {
   });
 
   return getPresignedUrl(song.s3Key!);
-}
-
-export async function getPresignedUrl(key: string) {
-  const s3client = new S3Client({
-    region: env.AWS_REGION,
-    credentials: {
-      accessKeyId: env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
-    },
-  });
-
-  const command = new GetObjectCommand({
-    Bucket: env.S3_BUCKET_NAME,
-    Key: key,
-  });
-
-  return await getSignedUrl(s3client, command, {
-    expiresIn: 3600,
-  });
 }

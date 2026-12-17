@@ -1,154 +1,126 @@
 # AI Music Generator
 
-A SaaS application that generates original music using AI. The tool uses a state-of-the-art music generation model to create songs from simple text descriptions, custom lyrics or style prompts. It has user authentication, a credit-based payment system using Polar.sh and background processing queues to handle user load. All services used in this project are free. Technologies used: pnpm, Next.js 15, React, Typescript, Tailwind CSS, ShadCN, BetterAuth, Polar, Python, FastAPI, Modal, Inngest, Neon, S3 on AWS and e.t.c.
+A SaaS application that generates original music using AI. It creates songs from simple text descriptions, custom lyrics or style prompts. It has user authentication, a credit-based payment system using Polar.sh and background processing queues to handle user load. It is designed to run on the free tiers of its services, subject to their limits.
+
+**Technologies:** pnpm, Next.js 15, React, TypeScript, Tailwind CSS, shadcn/ui, Better Auth, Prisma, Polar, Python, FastAPI, Modal, Inngest, Neon and Cloudflare R2.
 
 ## ACE-Step Model
 
-This application uses the music generation model from the ACE-Step github repository.
+This application uses the music generation model from the [ACE-Step repository](https://github.com/ace-step/ACE-Step). The Modal image installs it for you. To browse the source locally:
 
-You can clone the ACE-Step repository into your local machine and navigate into the project directory:
-
-``` bash
+```bash
 git clone https://github.com/ace-step/ACE-Step.git
 cd ACE-Step
 ```
 
+## Features
 
-## Features:
-
-- 🎵 AI Music Generation with ACE-Step
-- 🧠 LLM-Powered Lyric & Prompt Generation with Qwen2-7B
-- 🖼️ AI Thumbnail Generation with stabilityai/sdxl-turbo
-- 🎤 Multiple Generation Modes for descriptions, custom lyrics, or described lyrics
-- 🎸 Instrumental Tracks option to generate music without vocals
-- ⚡ Serverless GPU Processing with Modal for fast generation
-- 📊 Queue System with Inngest for handling generation tasks in the background
-- 💳 Credit-Based System
-- 💰 Polar.sh Integration for purchasing credit packs
-- 👤 User Authentication with BetterAuth
-- 🎧 Community Music Feed to discover, play, and like user-generated music
-- 🎛️ Personal Track Dashboard to manage, play, and publish songs
-- 🐍 Python & FastAPI Backend for music generation logic
-- 📱 Modern UI with Next.js, Tailwind CSS & Shadcn UI
+- 🎵 AI music generation with ACE-Step
+- 🧠 LLM-powered lyric and prompt generation with Qwen2-7B
+- 🖼️ AI thumbnail generation with stabilityai/sdxl-turbo
+- 🎤 Generation from descriptions, custom lyrics or described lyrics
+- 🎸 Instrumental option for music without vocals
+- ⚡ Serverless GPU processing with Modal
+- 📊 Background generation queue with Inngest
+- 💳 Credit-based system
+- 💰 Credit packs sold through Polar.sh
+- 👤 User authentication with Better Auth
+- 🎧 Community feed to discover, play and like songs
+- 🎛️ Personal dashboard to manage, play and publish songs
+- 🗄️ Audio and cover art stored in Cloudflare R2
 
 ## Setup
 
-Follow these steps to install and set up the project.
-
-### Clone the Repository
+### Clone the repository
 
 ```bash
 git clone --recurse-submodules https://github.com/oluoko/ai-music-generator.git
+cd ai-music-generator
 ```
 
-### Install Python
+### Cloudflare R2
 
-Download and install Python if not already installed. Use the link below for guidance on installation:
-[Python Download](https://www.python.org/downloads/)
+1. In the Cloudflare dashboard, open **R2** and create a bucket with the **Standard** storage class.
+2. Create an R2 API token with **Object Read & Write** permission, limited to that bucket.
+3. Save the Access Key ID, the Secret Access Key and your Cloudflare account ID.
 
-Create a virtual environment with **Python 3.12**.
+The bucket can stay private. The app plays files through presigned URLs that expire after one hour.
 
 ### Backend
 
-Navigate to backend folder:
+Install [Python 3.12](https://www.python.org/downloads/), then create and activate a virtual environment:
 
 ```bash
 cd backend
-```
-
-Install dependencies:
-
-```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Modal setup:
+With Conda, use this instead of the two environment commands:
+
+```bash
+conda create -n ai-music python=3.12
+conda activate ai-music
+```
+
+Set up Modal:
 
 ```bash
 modal setup
 ```
 
-Run on Modal:
+In the Modal dashboard, create a secret named `ai-music-gen-secret`:
 
-```bash
-modal run main.py
+```dotenv
+R2_ACCOUNT_ID=<your_cloudflare_account_id>
+R2_ACCESS_KEY_ID=<your_r2_access_key_id>
+R2_SECRET_ACCESS_KEY=<your_r2_secret_access_key>
+R2_BUCKET_NAME=<your_r2_bucket_name>
 ```
 
-Deploy backend:
+Deploy the backend:
 
 ```bash
 modal deploy main.py
 ```
 
-### Frontend
+Copy the URLs of the three `generate_*` endpoints for the frontend. The endpoints require Modal proxy auth, so also create a proxy auth token in your Modal settings.
 
-Install dependencies:
+### Frontend
 
 ```bash
 cd frontend
 pnpm i
+cp .env.example .env
 ```
 
-Run:
+Fill in `.env`:
+
+| Variables                                                                          | Purpose                            |
+| ---------------------------------------------------------------------------------- | ---------------------------------- |
+| `DATABASE_URL`                                                                     | Neon database connection           |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                                            | Authentication                     |
+| `MODAL_KEY`, `MODAL_SECRET`                                                        | Modal proxy auth token             |
+| `GENERATE_FROM_DESCRIPTION`                                                        | URL of `generate_from_description` |
+| `GENERATE_WITH_LYRICS`                                                             | URL of `generate_with_lyrics`      |
+| `GENERATE_FROM_DESCRIBED_LYRICS`                                                   | URL of `generate_with_described`   |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`      | File storage                       |
+| `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`                                       | Payments                           |
+| `LARGE_PACK_ID`, `MEDIUM_PACK_ID`, `SMALL_PACK_ID` and their `NEXT_PUBLIC_` copies | Credit packs                       |
+
+Create the database tables and start the app:
 
 ```bash
-pnpm run dev
+pnpm db:push
+pnpm dev
 ```
 
 ### Queue
 
-Run the local queue development server with Inngest:
+In a second terminal, run the Inngest development server:
 
 ```bash
 cd frontend
 pnpm dlx inngest-cli@latest dev
-```
-
-## AWS Setup
-
-Policy for frontend user:
-
-```bash
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Sid": "VisualEditor0",
-            "Effect": "Allow",
-            "Action": [
-                "s3:PutObject",
-                "s3:GetObject"
-            ],
-            "Resource": "<your_s3_bucket_arn>/*"
-        },
-        {
-            "Sid": "VisualEditor1",
-            "Effect": "Allow",
-            "Action": "s3:ListBucket",
-            "Resource": "<your_s3_bucket_arn>"
-        }
-    ]
-}
-```
-
-Policy for backend user:
-
-```bash
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Sid": "VisualEditor0",
-            "Effect": "Allow",
-            "Action": "s3:GetObject",
-            "Resource": "<your_s3_bucket_arn>/*"
-        },
-        {
-            "Sid": "VisualEditor1",
-            "Effect": "Allow",
-            "Action": "s3:ListBucket",
-            "Resource": "<your_s3_bucket_arn>"
-        }
-    ]
-}
 ```

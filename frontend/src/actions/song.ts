@@ -5,7 +5,7 @@ import { db } from "@/server/db";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getPresignedUrl } from "@/actions/generation";
+import { getPresignedUrl } from "@/server/storage";
 
 export type Song = {
   id: string;
@@ -106,6 +106,12 @@ export async function toggleLikeSong(songId: string) {
 }
 
 export async function getSongs(userId?: string) {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
+  if (userId && session?.user.id !== userId) redirect("/auth/sign-in");
+  
   let songs;
 
   if (userId) {

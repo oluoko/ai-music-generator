@@ -11,8 +11,7 @@ const config = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname:
-          "oluoko-s-ai-music-generator-bucket.s3.us-east-1.amazonaws.com",
+        hostname: "**.r2.cloudflarestorage.com",
         port: "",
       },
     ],

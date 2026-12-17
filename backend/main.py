@@ -11,7 +11,7 @@ import boto3
 app = modal.App("ai-music-generator")
 
 image = (
-    modal.Image.debian_slim()
+    modal.Image.debian_slim(python_version="3.12")
     .apt_install("git")
     .pip_install_from_requirements("requirements.txt")
     .run_commands(["git clone https://github.com/ace-step/ACE-Step.git /tmp/ACE-Step", "cd /tmp/ACE-Step && pip install ."])
@@ -164,8 +164,14 @@ class MusicGenServer:
         print(f"Generated Lyrics: {final_lyrics}")
         print(f"Prompt: {prompt}")
 
-        s3_client = boto3.client("s3")
-        bucket_name = os.environ["S3_BUCKET_NAME"].strip()
+        r2_client = boto3.client(
+            "s3",
+            endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID'].strip()}.r2.cloudflarestorage.com",
+            aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"].strip(),
+            aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"].strip(),
+            region_name="auto",
+        )
+        bucket_name = os.environ["R2_BUCKET_NAME"].strip()
 
         output_dir = "/tmp/outputs"
         os.makedirs(output_dir, exist_ok=True)
@@ -182,7 +188,10 @@ class MusicGenServer:
         )
 
         audio_s3_key = f"{uuid.uuid4()}.wav"
-        s3_client.upload_file(output_path, bucket_name, audio_s3_key)
+        r2_client.upload_file(
+            output_path, bucket_name, audio_s3_key,
+            ExtraArgs={"ContentType": "audio/wav"}
+        )
         os.remove(output_path)
 
         # Thumbnail generation
@@ -194,7 +203,10 @@ class MusicGenServer:
         image.save(image_output_path)
 
         image_s3_key = f"{uuid.uuid4()}.png"
-        s3_client.upload_file(image_output_path, bucket_name, image_s3_key)
+        r2_client.upload_file(
+            image_output_path, bucket_name, image_s3_key,
+            ExtraArgs={"ContentType": "image/png"}
+        )
         os.remove(image_output_path)
 
         # Category generation
@@ -271,7 +283,7 @@ class MusicGenServer:
 @app.local_entrypoint()
 def main():
     server = MusicGenServer()
-    endpoint_url = server.generate_with_described_lyrics.get_web_url()
+    endpoint_url = server.generate_with_described.get_web_url()
 
     request_data = GenerateWithDescribedLyricsRequest(
         prompt="90s hip-hop, East coast",
